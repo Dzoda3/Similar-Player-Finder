@@ -37,7 +37,7 @@ def dohvati_podatke(min_minuti: int = 450, putanja: str = "podaci/obradjeni_poda
     for kolona in kolone:
         obradjeni_podaci[f"{kolona}_per90"] = (obradjeni_podaci[kolona] / obradjeni_podaci["minutes"]) * 90.0
 
-    korisne_kolone = ["player_name", "team_name", "position", "minutes"] + kolone_po90
+    korisne_kolone = ["player", "team", "position", "minutes"] + kolone_po90
     obradjeni_podaci = obradjeni_podaci[korisne_kolone].reset_index(drop=True)
 
     izlaz = Path(putanja)
