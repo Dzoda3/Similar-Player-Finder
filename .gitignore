@@ -1,2 +1,3 @@
 .venv/
 podaci/
+__pycache__/

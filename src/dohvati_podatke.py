@@ -25,9 +25,9 @@ def dohvati_podatke(min_minuti: int = 450, putanja: str = "podaci/obradjeni_poda
     timovi = {t["id"]: t["name"] for t in podaci['teams']}
     pozicije = {p["id"]: p["singular_name_short"] for p in podaci['element_types']}
 
-    igraci["team_name"] = igraci["team"].map(timovi)
+    igraci["player"] = igraci["first_name"] + " " + igraci["second_name"]
+    igraci["team"] = igraci["team"].map(timovi)
     igraci["position"] = igraci["element_type"].map(pozicije)
-    igraci["player_name"] = igraci["first_name"] + " " + igraci["second_name"]
 
     for kolona in kolone:
         igraci[kolona] = pd.to_numeric(igraci[kolona], errors='coerce').fillna(0.0)
