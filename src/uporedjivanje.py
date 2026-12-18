@@ -46,14 +46,18 @@ def uporedi_igrace(
             continue
 
         slican_igrac = slicni_igraci.iloc[indeks]
-        slicnost = (1.0 - distanca) * 100 if metrika == "cosine" else None
         rezultat.append({
             "Igrac": slican_igrac["Player"],
             "Tim": slican_igrac["Squad"],
             "Liga": slican_igrac["Comp"],
             "Godine": slican_igrac["Age"],
             "Arhetip": slican_igrac["Archetype"],
-            "Slicnost": str(round(float(slicnost), 2)) + "%" if slicnost is not None else str(round(float(distanca), 2)) + "%"
         })
 
+        if metrika == "cosine":
+            slicnost = max(0.0, min(100.0, (1.0 - float(distanca) / 2.0) * 100.0))
+            rezultat["Slicnost"] = f"{slicnost:.2f}%"
+        else:
+            rezultat["Slicnost"] = round(float(distanca), 2)
+   
     return igrac, pd.DataFrame(rezultat[:broj_slicnih])
