@@ -1,19 +1,22 @@
-from pathlib import Path
-import pandas as pd
+from src.arhetipovi import pronadji_arhetipove, odredi_klastere
+from src.podaci import dohvati_podatke
+from src.uporedjivanje import uporedi_igrace
 
-from src.dohvati_podatke import dohvati_podatke
-from src.uporedi_igrace import uporedi_igrace
-
-putanja = "podaci/igraci_podaci.csv"
 
 def main():
-    podaci = dohvati_podatke(min_minuti=450, putanja=putanja)
+    podaci = dohvati_podatke(min_minuti=450, putanja="podaci/igraci_podaci.csv")
+    podaci = pronadji_arhetipove(podaci)
 
-    igrac = "Jacquet"
-    #igrac_podaci, slicni_igraci = uporedi_igrace(podaci, igrac, broj_slicnih=5, ista_pozicija=True, metrika="cosine")
+    for pozicija in ["DF", "MF", "FW"]:
+        print(f"\n=== {pozicija} Arhetip Klasteri ===")
+        print(odredi_klastere(podaci, pozicija).to_string())
 
-    #print(f"Najslicniji igraci igracu {igrac_podaci['player']} ({igrac_podaci['team']}, {igrac_podaci['position']}):")
-    #print(slicni_igraci.to_string(index=False))
+    igrac = "Van Dijk"
+
+    igrac, slicni_igraci = uporedi_igrace(podaci, igrac, broj_slicnih=5, isti_arhetip=True)
+    print(f"\nNajbliži igrači {igrac['Player']}-u ({igrac['Squad']} | {igrac['Position']} | {igrac['Archetype']}):\n")
+    print(slicni_igraci.to_string(index=False))
+
 
 if __name__ == "__main__":
     main()
