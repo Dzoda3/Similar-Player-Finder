@@ -34,7 +34,10 @@ def dohvati_podatke(liga_filter: str = None, min_minuti: int = 900, putanja: str
         shutil.rmtree(Path("podaci/.complete"))
 
     podaci = pd.read_csv(putanja)
+    podaci["Comp"] = podaci["Comp"].astype(str).str.split(" ", n=1).str[-1].str.strip()
+    
     podaci["Position"] = podaci["Pos"].astype(str).str.split(",").str[0].str.strip()
+    podaci = podaci[podaci["Position"].isin(["DF", "MF", "FW"])].copy()
 
     podaci["Min"] = pd.to_numeric(podaci["Min"], errors="coerce").fillna(0)
     podaci["90s"] = pd.to_numeric(podaci["90s"], errors="coerce").fillna(0)

@@ -3,7 +3,6 @@ import numpy as np
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
-import podaci
 from src.podaci import dohvati_podatke_za_poziciju
 from src.podaci import TEZINE_PO_POZICIJI
 from src.arhetipovi import tezine_za_arhetipove
