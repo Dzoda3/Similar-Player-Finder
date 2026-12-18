@@ -1,47 +1,55 @@
 from pathlib import Path
 import pandas as pd
-import requests
+import kagglehub
+import shutil
 
-url = "https://fantasy.premierleague.com/api/bootstrap-static/"
+url = "hubertsidorowicz/football-players-stats-2024-2025"
 
-kolone = [
-    "goals_scored",
-    "assists",
-    "expected_goals",
-    "expected_assists",
-    "influence",
-    "creativity",
-    "threat",
-]
+stat_po_poziciji = {
+    "DF": ["Tkl", "TklW", "Blocks", "Int", "Clr", "Recov", "PrgP", "PrgC", "Touches"],
+    "MF": ["Gls", "Ast", "xG", "xA", "KP", "PrgP", "PrgC", "PPA", "Touches", "Carries", "Tkl", "Int", "Recov", "Blocks"],
+    "FW": ["Gls", "Ast", "xG", "npxG", "xA", "KP", "PPA", "PrgC", "PrgR", "Touches", "Dis", "Tkl"]
+}
 
-kolone_po90 = [f"{kolona}_per90" for kolona in kolone]
+proc_stat_po_poziciji = {
+    "DF": ["Cmp%_stats_passing"],
+    "MF": ["Cmp%_stats_passing"],
+    "FW": ["Cmp%_stats_passing"]
+}
 
-def dohvati_podatke(min_minuti: int = 450, putanja: str = "podaci/obradjeni_podaci.csv") -> pd.DataFrame:
-    odgovor = requests.get(url)
-    odgovor.raise_for_status()  
-    podaci = odgovor.json()
+def dohvati_podatke(liga_filter: str = None, min_minuti: int = 450, putanja: str = "podaci/igraci_podaci.csv") -> pd.DataFrame:
+    if not Path(putanja).exists():
+        kagglehub.dataset_download("hubertsidorowicz/football-players-stats-2024-2025", output_dir="podaci")
+        Path("podaci/players_data-2024_2025.csv").rename(putanja)
+        Path("podaci/players_data_light-2024_2025.csv").unlink(missing_ok=True)
+        shutil.rmtree(Path("podaci/.complete"))
 
-    igraci = pd.DataFrame(podaci['elements'])
-    timovi = {t["id"]: t["name"] for t in podaci['teams']}
-    pozicije = {p["id"]: p["singular_name_short"] for p in podaci['element_types']}
-
-    igraci["player"] = igraci["first_name"] + " " + igraci["second_name"]
-    igraci["team"] = igraci["team"].map(timovi)
-    igraci["position"] = igraci["element_type"].map(pozicije)
-
-    for kolona in kolone:
-        igraci[kolona] = pd.to_numeric(igraci[kolona], errors='coerce').fillna(0.0)
-
-    obradjeni_podaci = igraci[(igraci["position"] != "GKP") & (igraci["minutes"] >= min_minuti)].copy()
+    podaci = pd.read_csv(putanja)
+    podaci["Pozicija"] = podaci["Pos"].astype(str).str.split(",").str[0].str.strip()
     
-    for kolona in kolone:
-        obradjeni_podaci[f"{kolona}_per90"] = (obradjeni_podaci[kolona] / obradjeni_podaci["minutes"]) * 90.0
+    podaci["Min"] = pd.to_numeric(podaci["Min"], errors="coerce").fillna(0)
+    podaci["90s"] = pd.to_numeric(podaci["90s"], errors="coerce").fillna(0)
+    podaci = podaci[(podaci["Min"] >= min_minuti) & (podaci["90s"] > 0)].copy()
 
-    korisne_kolone = ["player", "team", "position", "minutes"] + kolone_po90
-    obradjeni_podaci = obradjeni_podaci[korisne_kolone].reset_index(drop=True)
+    if liga_filter:
+        podaci = podaci[podaci["Comp"].str.contains(liga_filter, case=False, na=False)].copy()
 
-    izlaz = Path(putanja)
-    izlaz.parent.mkdir(parents=True, exist_ok=True)
-    obradjeni_podaci.to_csv(izlaz, index=False)
+    stat_kolone = sorted({k for kolone in stat_po_poziciji.values() for k in kolone})
+    proc_stat_kolone = sorted({k for kolone in proc_stat_po_poziciji.values() for k in kolone})
 
-    return obradjeni_podaci
+    for kolona in stat_kolone:
+        if kolona not in podaci.columns:
+            print(f"Nedostaje kolona '{kolona}' u podacima")
+            continue
+        podaci[kolona] = pd.to_numeric(podaci[kolona], errors="coerce").fillna(0.0)
+        podaci[f"{kolona}_po90"] = podaci[kolona] / podaci["90s"]
+
+    for kolona in proc_stat_kolone:
+        if kolona not in podaci.columns:
+            print(f"Nedostaje kolona '{kolona}' u podacima")
+            continue
+        podaci[kolona] = pd.to_numeric(podaci[kolona], errors="coerce").fillna(0.0)
+
+    podaci.to_csv("podaci/obradjeni_podaci.csv", index=False)
+
+    return podaci

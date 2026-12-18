@@ -2,8 +2,6 @@ import pandas as pd
 from sklearn.preprocessing import StandardScaler
 from sklearn.neighbors import NearestNeighbors
 
-from src.dohvati_podatke import kolone_po90
-
 def uporedi_igrace(
         podaci: pd.DataFrame,
         igrac: str,
