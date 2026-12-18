@@ -6,10 +6,12 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from urllib.parse import quote
-from src.arhetipovi import odredi_klastere, pronadji_arhetipove
 from src.podaci import dohvati_podatke, dohvati_podatke_za_poziciju
+from src.arhetipovi import odredi_klastere, pronadji_arhetipove
 from src.uporedjivanje import uporedi_igrace
+from urllib.parse import quote
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
 
 st.set_page_config(page_title="Similar Player Finder", page_icon="⚽", layout="wide")
 
@@ -99,6 +101,154 @@ def dohvati_sliku_igraca(ime: str) -> str | None:
             continue
     return None
 
+PODRAZUMEVANE_OSE = {
+    "DF": ("PrgP_per90", "Clr_per90"),
+    "MF": ("PrgP_per90", "Tkl_per90"),
+    "FW": ("xG_per90", "xA_per90"),
+}
+
+
+def _lep_naziv_kolone(kolona: str) -> str:
+    return (
+        kolona.replace("_per90", " / 90")
+        .replace("Pass_completion_rate", "Pass Completion %")
+        .replace("_pct", " %")
+    )
+
+
+def nacrtaj_2stat_graf(
+    df: pd.DataFrame,
+    pozicija: str,
+    x_kol: str,
+    y_kol: str,
+    boji_po: str = "Archetype",
+    liga_filter: str = "Sve lige",
+    istakni_igraca: str | None = None,
+) -> io.BytesIO:
+    sub = df[(df["Position"] == pozicija) & (df["Cluster"] >= 0)].copy()
+    if liga_filter != "Sve lige":
+        sub = sub[sub["Comp"] == liga_filter].copy()
+
+    fig, ax = plt.subplots(figsize=(8.8, 5.4))
+    fig.patch.set_alpha(0.0)
+    ax.set_facecolor("none")
+
+    paleta = ["#3b82f6", "#f97316", "#22c55e", "#e879f9", "#eab308", "#06b6d4", "#f43f5e"]
+    grupe = sorted(sub[boji_po].dropna().unique().tolist())
+
+    for i, grupa in enumerate(grupe):
+        g = sub[sub[boji_po] == grupa]
+        ax.scatter(
+            g[x_kol],
+            g[y_kol],
+            s=44,
+            alpha=0.78,
+            color=paleta[i % len(paleta)],
+            edgecolors="none",
+            label=grupa,
+        )
+
+    # Prosečne linije za brzu orijentaciju (kvadranti)
+    ax.axvline(sub[x_kol].mean(), color="#94a3b8", linestyle="--", linewidth=0.9, alpha=0.45)
+    ax.axhline(sub[y_kol].mean(), color="#94a3b8", linestyle="--", linewidth=0.9, alpha=0.45)
+
+    # Označi po 2 vodeća igrača po izabranim statistikama (zbirno)
+    if not sub.empty:
+        sub["_rang"] = sub[x_kol].rank(pct=True) + sub[y_kol].rank(pct=True)
+        za_oznake = sub.sort_values("_rang", ascending=False).groupby(boji_po).head(2)
+        for r in za_oznake.itertuples():
+            ax.annotate(
+                r.Player.split()[-1],
+                (getattr(r, x_kol), getattr(r, y_kol)),
+                xytext=(5, 4),
+                textcoords="offset points",
+                fontsize=7.5,
+                color="#e2e8f0",
+                alpha=0.92,
+            )
+
+    # Istakni izabranog igrača ako je odabran
+    if istakni_igraca:
+        target = sub[sub["Player"] == istakni_igraca]
+        if not target.empty:
+            t = target.iloc[0]
+            ax.scatter(
+                [t[x_kol]],
+                [t[y_kol]],
+                s=195,
+                facecolors="none",
+                edgecolors="#facc15",
+                linewidths=2.4,
+                zorder=5,
+            )
+            ax.annotate(
+                t["Player"],
+                (t[x_kol], t[y_kol]),
+                xytext=(8, 8),
+                textcoords="offset points",
+                fontsize=9,
+                fontweight="bold",
+                color="#facc15",
+            )
+
+    ax.set_xlabel(_lep_naziv_kolone(x_kol), fontsize=9.5, color="#cbd5e1", labelpad=8)
+    ax.set_ylabel(_lep_naziv_kolone(y_kol), fontsize=9.5, color="#cbd5e1", labelpad=8)
+    ax.set_title(
+        f"{_lep_naziv_kolone(y_kol)} vs {_lep_naziv_kolone(x_kol)} — {pozicija} ({liga_filter})",
+        fontsize=11,
+        fontweight="bold",
+        color="#e2e8f0",
+        pad=14,
+    )
+    ax.tick_params(colors="#94a3b8", labelsize=8)
+    ax.grid(color="#94a3b8", alpha=0.18, linewidth=0.7)
+    for spine in ax.spines.values():
+        spine.set_color("#94a3b8")
+        spine.set_alpha(0.35)
+
+    legend = ax.legend(loc="center left", bbox_to_anchor=(1.02, 0.5), frameon=False, fontsize=8.5)
+    for text in legend.get_texts():
+        text.set_color("#e2e8f0")
+
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", transparent=True, dpi=200, bbox_inches="tight", pad_inches=0.25)
+    plt.close(fig)
+    buf.seek(0)
+    return buf
+
+
+def nacrtaj_liga_arhetip_bar(df: pd.DataFrame, pozicija: str) -> io.BytesIO:
+    sub = df[(df["Position"] == pozicija) & (df["Cluster"] >= 0)]
+    tabela = pd.crosstab(sub["Comp"], sub["Archetype"])
+
+    fig, ax = plt.subplots(figsize=(8.8, 4.0))
+    fig.patch.set_alpha(0.0)
+    ax.set_facecolor("none")
+
+    paleta = ["#3b82f6", "#f97316", "#22c55e", "#e879f9", "#eab308"]
+    tabela.plot(kind="bar", stacked=True, ax=ax, color=paleta[: len(tabela.columns)], edgecolor="none", width=0.68)
+
+    ax.set_title(f"Broj igrača po arhetipu i ligi ({pozicija})", fontsize=11, fontweight="bold", color="#e2e8f0", pad=12)
+    ax.set_xlabel("")
+    ax.set_ylabel("Broj igrača", fontsize=9, color="#cbd5e1")
+    ax.tick_params(axis="x", rotation=15, colors="#cbd5e1", labelsize=8.5)
+    ax.tick_params(axis="y", colors="#94a3b8", labelsize=8)
+    ax.grid(axis="y", color="#94a3b8", alpha=0.2, linewidth=0.7)
+    for spine in ax.spines.values():
+        spine.set_color("#94a3b8")
+        spine.set_alpha(0.35)
+
+    legend = ax.legend(loc="center left", bbox_to_anchor=(1.02, 0.5), frameon=False, fontsize=8.5)
+    for text in legend.get_texts():
+        text.set_color("#e2e8f0")
+
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", transparent=True, dpi=200, bbox_inches="tight", pad_inches=0.25)
+    plt.close(fig)
+    buf.seek(0)
+    return buf
 
 def prikazi_profil_karticu(igrac_red: pd.Series):
     arhetip = igrac_red["Archetype"] or "—"
@@ -164,8 +314,8 @@ with st.sidebar:
     podaci = ucitaj_i_klasteruj(min_minuti)
 
     dostupne_pozicije = [p for p in ["DF", "MF", "FW"] if p in podaci["Position"].unique()]
-    poz_filter = st.multiselect("Filter pozicija (opciono)", dostupne_pozicije, default=dostupne_pozicije)
-
+    poz_filter = st.multiselect("Filter pozicija (opciono)", dostupne_pozicije, default=[])
+    
     lige = sorted(podaci["Comp"].dropna().unique().tolist())
     izabrana_liga = st.selectbox("Filter lige rezultata", ["Sve lige"] + lige)
 
@@ -179,7 +329,9 @@ if filtrirani.empty:
     st.stop()
 
 # --- Tabovi ---
-tab_pretraga, tab_arhetipovi = st.tabs(["🔍 Pretraga sličnih igrača", "📊 Pregled arhetipova"])
+tab_pretraga, tab_arhetipovi, tab_klasteri = st.tabs(
+    ["Pretraga sličnih igrača", "Pregled arhetipova", "Mapa klastera"]
+)
 
 with tab_pretraga:
     opcije = (
@@ -236,3 +388,46 @@ with tab_arhetipovi:
     izabrana_poz = st.selectbox("Izaberi poziciju", dostupne_pozicije)
     tabela = odredi_klastere(podaci, izabrana_poz)
     st.dataframe(tabela, use_container_width=True)
+
+with tab_klasteri:
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        k_poz = st.selectbox("Pozicija", dostupne_pozicije, key="mapa_poz")
+    with c2:
+        k_liga = st.selectbox("Liga", ["Sve lige"] + lige, key="mapa_liga")
+    with c3:
+        boji_izbor = st.radio("Oboji tačke po", ["Arhetip", "Liga"], horizontal=True, key="mapa_boja")
+
+    kolone_poz = dohvati_podatke_za_poziciju(k_poz)
+    def_x, def_y = PODRAZUMEVANE_OSE.get(k_poz, (kolone_poz[0], kolone_poz[1]))
+    idx_x = kolone_poz.index(def_x) if def_x in kolone_poz else 0
+    idx_y = kolone_poz.index(def_y) if def_y in kolone_poz else min(1, len(kolone_poz) - 1)
+
+    sx, sy, si = st.columns(3)
+    with sx:
+        x_kol = st.selectbox("X osa", kolone_poz, index=idx_x, format_func=_lep_naziv_kolone, key=f"x_{k_poz}")
+    with sy:
+        y_kol = st.selectbox("Y osa", kolone_poz, index=idx_y, format_func=_lep_naziv_kolone, key=f"y_{k_poz}")
+    with si:
+        opcije_igraci = podaci[podaci["Position"] == k_poz]
+        if k_liga != "Sve lige":
+            opcije_igraci = opcije_igraci[opcije_igraci["Comp"] == k_liga]
+        imena_za_isticanje = ["—"] + sorted(opcije_igraci["Player"].dropna().unique().tolist())
+        istakni = st.selectbox("Istakni igrača (opciono)", imena_za_isticanje, key="mapa_istakni")
+
+    boji_kolona = "Archetype" if boji_izbor == "Arhetip" else "Comp"
+
+    graf_buf = nacrtaj_2stat_graf(
+        podaci,
+        pozicija=k_poz,
+        x_kol=x_kol,
+        y_kol=y_kol,
+        boji_po=boji_kolona,
+        liga_filter=k_liga,
+        istakni_igraca=None if istakni == "—" else istakni,
+    )
+    st.image(graf_buf, width="stretch")
+
+    st.divider()
+    bar_buf = nacrtaj_liga_arhetip_bar(podaci, pozicija=k_poz)
+    st.image(bar_buf, width="stretch")
