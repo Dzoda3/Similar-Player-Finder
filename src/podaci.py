@@ -17,10 +17,16 @@ PROC_STAT_PO_POZICIJI = {
     "FW": ["Cmp%"]
 }
 
+TEZINE_PO_POZICIJI = {
+    "DF": {"Tkl_per90": 1.2, "TklW_per90": 1.0, "Int_per90": 1.2, "Clr_per90": 1.3, "Blocks_per90": 1.0, "Recov_per90": 0.8, "PrgP_per90": 1.4, "PrgC_per90": 1.3, "Touches_per90": 1.0, "Pass_completion_rate": 1.2},
+    "MF": {"Gls_per90": 1.0, "Ast_per90": 0.9, "xG_per90": 1.1, "xA_per90": 1.2, "KP_per90": 1.2, "PrgP_per90": 1.5, "PrgC_per90": 1.2, "PPA_per90": 1.0, "Touches_per90": 0.9, "Carries_per90": 0.9, "Tkl_per90": 1.3, "Int_per90": 1.2, "Recov_per90": 1.0, "Blocks_per90": 0.8, "Pass_completion_rate": 1.1},
+    "FW": {"Gls_per90": 1.5, "xG_per90": 1.6, "npxG_per90": 1.5, "Ast_per90": 1.0, "xA_per90": 1.3, "KP_per90": 1.2, "PPA_per90": 1.1, "PrgC_per90": 1.3, "PrgR_per90": 1.2, "Touches_per90": 0.7, "Pass_completion_rate": 0.6, "Dis_per90": 0.4, "Tkl_per90": 0.3}
+}
+
 def dohvati_podatke_za_poziciju(pozicija: str,) -> list[str]:
     return [f"{kolona}_per90" for kolona in STAT_PO_POZICIJI[pozicija]] + ["Pass_completion_rate"]
 
-def dohvati_podatke(liga_filter: str = None, min_minuti: int = 450, putanja: str = "podaci/igraci_podaci.csv") -> pd.DataFrame:
+def dohvati_podatke(liga_filter: str = None, min_minuti: int = 900, putanja: str = "podaci/igraci_podaci.csv") -> pd.DataFrame:
     if not Path(putanja).exists():
         kagglehub.dataset_download("hubertsidorowicz/football-players-stats-2024-2025", output_dir="podaci")
         Path("podaci/players_data-2024_2025.csv").rename(putanja)
